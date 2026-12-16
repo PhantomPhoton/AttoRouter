@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AttoRouter</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header>
+    <h1><img src="/static/logo.svg" alt="" width="22" height="22">AttoRouter</h1>
+    <nav><a class="active" href="/">Monitor</a><a href="/usage">Usage</a><a href="/manage">Manage</a></nav>
+    <span class="spacer"></span>
+    <span id="conn" class="conn">connecting</span>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <main>
+    <h2>Upstreams</h2>
+    <div id="upstreams" class="cards"></div>
+
+    <h2>Requests</h2>
+    <div class="toolbar">
+      <label>show <select id="filter"><option value="all">all</option><option value="active">active only</option></select></label>
+      <span id="count" class="conn"></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th>time</th><th>key</th><th>model</th><th>endpoint</th><th>status</th><th>upstream</th>
+        <th class="num">queued</th><th class="num">ttft</th><th class="num">in</th><th class="num">cached</th><th class="num">out</th>
+        <th class="num">tok/s</th><th class="num">duration</th><th></th>
+      </tr></thead>
+      <tbody id="requests"></tbody>
+    </table>
+    <div id="empty" class="empty">No requests yet.</div>
+    <dialog id="detail"></dialog>
+  </main>
+  <script src="/static/monitor.js"></script>
+</body>
+</html>

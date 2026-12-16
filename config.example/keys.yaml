@@ -1,0 +1,12 @@
+# -------------------------------------------------------------- access keys
+keys:
+  # Open access (no key needed, any token accepted) is an explicit key with an empty secret.
+  # With no keys at all, every request is refused.
+  #   - { name: guests, key: "", priority: 1, models: [ llama-70b ] }
+  - name: kitchen-assistant
+    key: ${KITCHEN_KEY}                # plaintext via env/file, or "sha256:<hex>" (see: attorouter hash-key)
+    priority: 100                      # higher wins the queue
+  - name: nightly-batch
+    key: ${BATCH_KEY}
+    priority: 1
+    models: [ llama-70b ]

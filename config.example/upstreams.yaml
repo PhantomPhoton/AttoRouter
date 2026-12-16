@@ -1,0 +1,20 @@
+# ---------------------------------------------------------------- upstreams
+upstreams:
+  - name: gpu-box
+    type: ollama                       # ollama | openai | anthropic
+    base_url: http://gpu-box.lan:11434
+    max_concurrent: 1                  # the important one: how many requests it may run at once
+    context: 16384                     # context window it actually runs with (num_ctx)
+    models: [ "llama3.1:70b", "qwen2.5:32b" ]
+
+  - name: spare-3090
+    type: openai                       # llama.cpp / vLLM / LM Studio / etc.
+    base_url: http://rig2.lan:8080/v1
+    max_concurrent: 2
+    context: 32768
+
+  - name: cloud
+    type: openai
+    base_url: https://api.openai.com/v1
+    api_key: ${OPENAI_API_KEY}
+    max_concurrent: 8

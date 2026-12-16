@@ -1,0 +1,4 @@
+stats:
+  tiers:                               # usage graphs, saved to <state_dir>/stats.json
+    - { bucket: 1h, retention: 30d }   # hourly buckets for 30 days...
+    - { bucket: 1d, retention: 1y }    # ...and daily buckets for a year

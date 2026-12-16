@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="AttoRouter">
+  <title>AttoRouter</title>
+  <defs>
+    <linearGradient id="bg" x1="96" y1="48" x2="416" y2="464" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#0f766e"/>
+    </linearGradient>
+  </defs>
+
+  <!-- round badge; the area outside the circle is transparent -->
+  <circle cx="256" cy="256" r="240" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="240" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="4"/>
+
+  <!-- one request in, routed to one of several upstreams -->
+  <g transform="translate(-4 0)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="16">
+    <!-- the paths not taken -->
+    <g stroke="#ffffff" stroke-opacity="0.5">
+      <path d="M216 256 C262 256 262 160 316 160 H352"/>
+      <path d="M216 256 C262 256 262 352 316 352 H352"/>
+    </g>
+    <!-- the chosen path -->
+    <path d="M140 256 H352" stroke="#5eead4"/>
+
+    <g stroke-width="12">
+      <circle cx="384" cy="160" r="18" stroke="#ffffff" stroke-opacity="0.5"/>
+      <circle cx="384" cy="352" r="18" stroke="#ffffff" stroke-opacity="0.5"/>
+    </g>
+  </g>
+
+  <g transform="translate(-4 0)">
+    <circle cx="384" cy="256" r="22" fill="#5eead4"/>
+    <circle cx="140" cy="256" r="26" fill="#ffffff"/>
+    <circle cx="216" cy="256" r="13" fill="#ffffff"/>
+  </g>
+</svg>

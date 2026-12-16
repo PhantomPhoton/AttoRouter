@@ -1,0 +1,20 @@
+# ------------------------------------------------------------ model groups
+models:
+  - name: llama-70b                    # what clients put in "model"
+    router: local_then_cloud
+    members:
+      - { upstream: gpu-box, model: "llama3.1:70b", context: 16384 }
+      - { upstream: cloud,   model: "gpt-4o-mini",  context: 128000 }
+
+  - name: qwen
+    router: fast_then_spare_when_busy
+    members:
+      - { upstream: gpu-box,    model: "qwen2.5:32b" }
+      - { upstream: spare-3090, model: "qwen2.5-32b-instruct" }
+
+  - name: coder
+    router: local_pool_then_cloud
+    members:
+      - { upstream: gpu-box,    model: "qwen2.5:32b" }
+      - { upstream: spare-3090, model: "qwen2.5-coder-32b-instruct" }
+      - { upstream: cloud,      model: "gpt-4o" }

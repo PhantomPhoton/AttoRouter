@@ -1,0 +1,6 @@
+admin:                                 # separate listener for the UI and /admin API; no auth of its own
+  enabled: true                        # false: no admin listener at all, run purely from the files
+  host: 127.0.0.1                      # keep on loopback; put an authenticating proxy in front for remote access
+  port: 4001
+  allow_config_edit: false             # false | true (every file but admin.yaml) | [upstreams, keys, ...]: the files the UI may write
+  key_prefix: sk-attorouter-           # what keys generated in the UI start with (the "new key" form can override it)

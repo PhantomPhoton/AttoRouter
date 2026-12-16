@@ -1,0 +1,8 @@
+{
+  "name": "AttoRouter",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postCreateCommand": "curl -LsSf https://astral.sh/uv/install.sh | sh",
+  "remoteEnv": {
+    "PATH": "${containerEnv:PATH}:${containerEnv:HOME}/.local/bin"
+  }
+}

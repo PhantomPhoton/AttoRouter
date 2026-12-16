@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AttoRouter: Manage</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header>
+    <h1><img src="/static/logo.svg" alt="" width="22" height="22">AttoRouter</h1>
+    <nav><a href="/">Monitor</a><a href="/usage">Usage</a><a class="active" href="/manage">Manage</a></nav>
+  </header>
+  <main>
+    <div class="tabs" id="tabs">
+      <button data-tab="models" class="active">Models</button>
+      <button data-tab="routers">Routers</button>
+      <button data-tab="upstreams">Upstreams</button>
+      <button data-tab="keys">Keys</button>
+      <button data-tab="dryrun">Dry run</button>
+      <button data-tab="sessions">Sessions</button>
+      <button data-tab="server">Server</button>
+      <button data-tab="admin">Admin</button>
+      <button data-tab="stats">Stats</button>
+      <button data-tab="adapters">Adapters</button>
+      <button data-tab="response_pins">Response pins</button>
+      <button data-tab="config">Raw YAML</button>
+    </div>
+
+    <section id="models" class="panel active">
+      <div id="models-note"></div>
+      <h2>Model groups <button id="model-new" class="small">New</button></h2>
+      <table><thead><tr><th>model</th><th>router</th><th>kind</th><th>members (upstream / model)</th><th></th></tr></thead><tbody id="model-rows"></tbody></table>
+    </section>
+
+    <section id="dryrun" class="panel">
+      <h2>Dry run: what would happen right now?</h2>
+      <div class="form">
+        <label>model <select id="dr-model"></select></label>
+        <label>as key <select id="dr-key"><option value="">(any)</option></select></label>
+        <label>prompt tokens <input type="number" id="dr-prompt" min="0" value="0"></label>
+        <label>reply tokens <input type="number" id="dr-output" min="0" placeholder="router default"></label>
+        <label>needs <input id="dr-require" placeholder="tools, vision, audio"></label>
+        <button id="dr-run" class="primary">Explain</button>
+      </div>
+      <div id="dr-result"></div>
+      <p class="muted">Asks the router what it would do with a request like this right now: which tier and member would take it, or why nothing can. Nothing is sent and nothing changes.</p>
+    </section>
+
+    <section id="routers" class="panel">
+      <div id="routers-note"></div>
+      <h2>Routers <button id="router-new" class="small">New</button></h2>
+      <table><thead><tr><th>router</th><th>tiers, tried in order</th><th>settings</th><th>used by</th><th></th></tr></thead><tbody id="router-rows"></tbody></table>
+      <p class="muted">A router decides which upstream serves a request: its tiers are tried in order, with the queue, retry, session affinity, prompt cache and context-window settings that apply to every model group using it.</p>
+    </section>
+
+    <section id="upstreams" class="panel">
+      <div id="upstreams-note"></div>
+      <h2>Upstreams <button id="upstream-new" class="small">New</button></h2>
+      <table><thead><tr><th>name</th><th>type</th><th>state</th><th class="num">slots</th><th>context</th><th></th></tr></thead>
+        <tbody id="upstream-rows"></tbody></table>
+      <p class="muted">Changes are validated first and applied live. Removing something that is still used (an upstream in a router, a router in a model group) is refused with the reasons.
+        Pause and resume are on the Monitor page.</p>
+    </section>
+
+    <section id="keys" class="panel">
+      <div id="keys-note"></div>
+      <div id="new-secret"></div>
+      <h2>Keys <button id="key-new" class="small">New</button></h2>
+      <table><thead><tr><th>name</th><th class="num">priority</th><th>models</th><th class="num">max concurrent</th><th>rate limits (used / limit)</th>
+        <th>capture bodies</th><th>enabled</th><th>stored as</th><th class="num">in flight</th><th></th></tr></thead>
+        <tbody id="key-rows"></tbody></table>
+      <p class="muted">A new key is shown once. Only its SHA-256 hash is written to keys.yaml. The prefix defaults to <code>admin.key_prefix</code>.</p>
+    </section>
+
+    <section id="sessions" class="panel">
+      <p class="muted">Session affinity pins held in memory (gone after a restart). A pin only breaks ties inside the tier the router already chose.</p>
+      <table><thead><tr><th>router</th><th>model</th><th>session</th><th>pinned to</th><th class="num">idle</th><th class="num">expires in</th></tr></thead>
+        <tbody id="session-rows"></tbody></table>
+      <div id="session-empty" class="empty">No active pins.</div>
+    </section>
+
+    <!-- the server, admin, stats, adapters and response_pins panels are built by manage.js -->
+
+    <section id="config" class="panel">
+      <div id="config-note"></div>
+      <div class="toolbar">
+        <label>file <select id="c-file"></select></label>
+      </div>
+      <textarea id="c-text" class="editor" spellcheck="false"></textarea>
+      <div id="c-result"></div>
+      <div class="toolbar">
+        <button id="c-save" class="primary">Save and apply</button>
+        <button id="c-validate">Validate</button>
+        <button id="c-reload">Reload from disk</button>
+        <span id="c-path" class="muted"></span>
+      </div>
+      <p class="muted">Saves are validated first, then written atomically after a timestamped backup, and applied without dropping requests.
+        If Ansible (or another tool) overwrites a file, edits made here are lost on its next run: pick one writer per file, and list in <code>admin.allow_config_edit</code> only the files this page may write.</p>
+    </section>
+  </main>
+
+  <dialog id="entry-dialog">
+    <h3 id="entry-title"></h3>
+    <label id="entry-name-row" class="flabel">name <input type="text" id="entry-name" autocomplete="off" spellcheck="false"></label>
+    <label id="entry-prefix-row" class="flabel">key prefix <input type="text" id="entry-prefix" maxlength="32" autocomplete="off" spellcheck="false"></label>
+    <div id="entry-form"></div>
+    <textarea id="entry-text" class="editor small" spellcheck="false" hidden></textarea>
+    <div id="entry-result"></div>
+    <div class="toolbar">
+      <button id="entry-save" class="primary">Save and apply</button>
+      <button id="entry-cancel">Cancel</button>
+      <button id="entry-mode" class="small">Edit as YAML</button>
+    </div>
+    <p class="muted" id="entry-help">Only the settings you change are written; comments and anything else in the file are kept. Blank means the default.</p>
+  </dialog>
+  <script src="/static/form.js"></script>
+  <script src="/static/manage.js"></script>
+</body>
+</html>

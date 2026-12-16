@@ -1,0 +1,23 @@
+# ------------------------------------------------------------------ routers
+routers:
+  local_then_cloud:                    # gpu-box; cloud only if gpu-box is down or paused
+    tiers:
+      - upstreams: [gpu-box]
+      - upstreams: [cloud]
+    queue: { max_wait: 0s, max_depth: 200 }   # 0s = wait until the client leaves
+    session_affinity: { enabled: false }
+
+  fast_then_spare_when_busy:           # gpu-box; spare-3090 if gpu-box is still busy after 5s
+    tiers:
+      - upstreams: [gpu-box]
+        fall_through: [unavailable, busy]
+        busy_wait: 5s
+      - upstreams: [spare-3090]
+
+  local_pool_then_cloud:               # share load across both local boxes; cloud only if both are down
+    tiers:
+      - upstreams: [gpu-box, spare-3090]
+        select: least_busy
+        # session_affinity below prefers the same box for a conversation
+      - upstreams: [cloud]
+    session_affinity: { enabled: true }

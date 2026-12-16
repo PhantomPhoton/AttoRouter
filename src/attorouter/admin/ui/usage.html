@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AttoRouter: Usage</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header>
+    <h1><img src="/static/logo.svg" alt="" width="22" height="22">AttoRouter</h1>
+    <nav><a href="/">Monitor</a><a class="active" href="/usage">Usage</a><a href="/manage">Manage</a></nav>
+    <span class="spacer"></span>
+    <span id="persist" class="conn"></span>
+  </header>
+  <main>
+    <div class="toolbar">
+      <label>breakdown <select id="by">
+        <option value="key">key</option><option value="group">model group</option>
+        <option value="router">router</option><option value="upstream">upstream</option></select></label>
+      <label>metric <select id="metric">
+        <option value="total_tokens">total tokens</option><option value="prompt_tokens">prompt tokens</option>
+        <option value="completion_tokens">completion tokens</option><option value="cached_tokens">cached tokens</option>
+        <option value="requests">requests</option><option value="failed">failures</option></select></label>
+      <label>range <select id="range">
+        <option value="86400">last 24 hours</option><option value="604800">last 7 days</option>
+        <option value="2592000" selected>last 30 days</option><option value="7776000">last 90 days</option>
+        <option value="31536000">last year</option><option value="0">everything retained</option></select></label>
+    </div>
+    <div id="chart"></div>
+    <div id="legend" class="legend"></div>
+    <table>
+      <thead><tr><th>name</th><th class="num">total</th><th class="num">share</th></tr></thead>
+      <tbody id="totals"></tbody>
+    </table>
+    <div id="empty" class="empty">No usage recorded in this range yet.</div>
+  </main>
+  <script src="/static/usage.js"></script>
+</body>
+</html>

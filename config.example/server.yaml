@@ -1,0 +1,9 @@
+# AttoRouter example config directory: one file per top-level section. Copy this directory
+# to ./config (or point --config / $ATTOROUTER_CONFIG at it) and edit.
+# Validate with:  uv run attorouter check -c config
+# See README.md for the full description of every setting.
+
+server:
+  host: 0.0.0.0                        # the service listener (client API, access keys required)
+  port: 4000
+  state_dir: ./state                   # stats.json and other optional runtime files
