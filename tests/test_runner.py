@@ -1,10 +1,11 @@
 import asyncio
+import signal
 import socket
 
 import httpx
 
 from attorouter.config import parse_config
-from attorouter.runner import build_servers, describe_listeners
+from attorouter.runner import build_servers, describe_listeners, serve
 
 
 def free_port() -> int:
@@ -26,6 +27,33 @@ def test_admin_disabled_means_a_single_listener(minimal_yaml):
 def test_admin_enabled_builds_two_listeners(minimal_yaml):
     loaded = parse_config(config(minimal_yaml, f"admin: {{ port: {free_port()} }}\n"))
     assert len(build_servers(loaded)) == 2
+
+
+async def test_serve_continues_when_signal_handlers_are_not_supported(minimal_yaml, monkeypatch):
+    loaded = parse_config(config(minimal_yaml, "admin: { enabled: false }\n"))
+
+    class WindowsServer:
+        should_exit = False
+
+        async def serve(self):
+            return None
+
+    server = WindowsServer()
+    monkeypatch.setattr("attorouter.runner.build_servers", lambda _loaded: [server])
+
+    registrations = []
+
+    def unsupported(_sig, _callback):
+        registrations.append(_sig)
+        raise NotImplementedError
+
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(loop, "add_signal_handler", unsupported)
+
+    await serve(loaded)
+
+    assert registrations == [signal.SIGINT, signal.SIGTERM]
+    assert server.should_exit
 
 
 async def test_two_real_listeners_are_separate(minimal_yaml):

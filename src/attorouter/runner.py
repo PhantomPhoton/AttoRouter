@@ -86,7 +86,10 @@ async def serve(loaded: LoadedConfig) -> None:
 
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop)
+        try:
+            loop.add_signal_handler(sig, stop)
+        except NotImplementedError:
+            pass
 
     tasks = [asyncio.create_task(server.serve()) for server in servers]
     done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
