@@ -1,0 +1,112 @@
+name: Bump version after release
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump level
+        required: true
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump-version:
+    name: Open version bump PR
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Calculate next version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          BUMP_TYPE: ${{ inputs.bump || 'patch' }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import tomllib
+
+          event_name = os.environ["EVENT_NAME"]
+          if event_name == "release":
+              base_version = os.environ["RELEASE_TAG"]
+              trigger = base_version
+              match = re.fullmatch(
+                  r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)",
+                  base_version,
+              )
+              if match is None:
+                  raise SystemExit(
+                      f"Release tag must be vMAJOR.MINOR.PATCH, got {base_version!r}"
+                  )
+              major, minor, patch = (int(part) for part in match.groups())
+              bump_type = "patch"
+          else:
+              with open("pyproject.toml", "rb") as project_file:
+                  base_version = tomllib.load(project_file)["project"]["version"]
+              trigger = f"manual {os.environ['BUMP_TYPE']} bump"
+              match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", base_version)
+              if match is None:
+                  raise SystemExit(
+                      f"Project version must be MAJOR.MINOR.PATCH, got {base_version!r}"
+                  )
+              major, minor, patch = (int(part) for part in match.groups())
+              bump_type = os.environ["BUMP_TYPE"]
+
+          if bump_type == "major":
+              major, minor, patch = major + 1, 0, 0
+          elif bump_type == "minor":
+              major, minor, patch = major, minor + 1, 0
+          elif bump_type == "patch":
+              patch += 1
+          else:
+              raise SystemExit(f"Unsupported bump type: {bump_type!r}")
+
+          version = f"{major}.{minor}.{patch}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"version={version}\n")
+              output.write(f"trigger={trigger}\n")
+          PY
+
+      - name: Update project and lockfile versions
+        run: |
+          uv version "${{ steps.version.outputs.version }}"
+          uv lock
+
+      - name: Open version bump pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: chore/bump-version
+          delete-branch: true
+          title: "chore: bump version to ${{ steps.version.outputs.version }}"
+          commit-message: "chore: bump version to ${{ steps.version.outputs.version }}"
+          body: |
+            Bump the project version to `${{ steps.version.outputs.version }}` after `${{ steps.version.outputs.trigger }}`.
+
+            - Update `pyproject.toml` to `${{ steps.version.outputs.version }}`
+            - Refresh `uv.lock`
+          base: ${{ github.event.repository.default_branch }}
