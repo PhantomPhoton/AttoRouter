@@ -97,7 +97,7 @@ jobs:
           uv lock
 
       - name: Open version bump pull request
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8.1.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: chore/bump-version
