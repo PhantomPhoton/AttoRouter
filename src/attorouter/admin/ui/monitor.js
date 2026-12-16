@@ -1,7 +1,7 @@
 "use strict";
 // All data is rendered with textContent (never innerHTML), so request text can't inject markup.
 
-const MAX_ROWS = 300;
+const MAX_ROWS = 50;
 const requests = new Map();   // id -> metadata
 const bodies = new Map();     // id -> {request, text, tools, reasoning, end, missed}  (page memory only)
 const upstreams = new Map();
@@ -355,23 +355,31 @@ function bodyFor(id) {
   return bodies.get(id);
 }
 
+function trimRequests() {
+  if (requests.size <= MAX_ROWS) return;
+  const oldest = [...requests.values()].sort((a, b) => a.ts - b.ts);
+  for (const r of oldest.slice(0, requests.size - MAX_ROWS)) {
+    requests.delete(r.id);
+    bodies.delete(r.id);
+  }
+}
+
 function handle(event) {
   switch (event.type) {
     case "snapshot":
-      upstreams.clear(); requests.clear();
+      upstreams.clear(); requests.clear(); bodies.clear();
       for (const u of event.upstreams) upstreams.set(u.name, u);
       for (const r of event.requests) requests.set(r.id, r);
+      trimRequests();
       renderUpstreams(); renderRequests(); renderDetail();
       break;
     case "request.update": {
       const { type, ...meta } = event;
       requests.set(meta.id, meta);
-      if (requests.size > MAX_ROWS * 2) {
-        const oldest = [...requests.values()].sort((a, b) => a.ts - b.ts)[0];
-        requests.delete(oldest.id); bodies.delete(oldest.id);
-      }
+      trimRequests();
       renderRequests();
-      if (meta.id === selected) renderDetailSoon();
+      if (selected !== null && !requests.has(selected)) renderDetail();
+      else if (meta.id === selected) renderDetailSoon();
       break;
     }
     case "upstream.update": {
@@ -380,8 +388,14 @@ function handle(event) {
       renderUpstreams();
       break;
     }
-    case "request.body": bodyFor(event.id).request = event.request; if (event.id === selected) renderDetailSoon(); break;
+    case "request.body":
+      if (requests.has(event.id)) {
+        bodyFor(event.id).request = event.request;
+        if (event.id === selected) renderDetailSoon();
+      }
+      break;
     case "request.delta": {
+      if (!requests.has(event.id)) break;
       const b = bodyFor(event.id);
       if (event.text) b.text += event.text;
       if (event.reasoning) b.reasoning += event.reasoning;
@@ -389,7 +403,12 @@ function handle(event) {
       if (event.id === selected) renderDetailSoon();
       break;
     }
-    case "request.end": bodyFor(event.id).end = event; if (event.id === selected) renderDetailSoon(); break;
+    case "request.end":
+      if (requests.has(event.id)) {
+        bodyFor(event.id).end = event;
+        if (event.id === selected) renderDetailSoon();
+      }
+      break;
     case "bodies.missed": for (const b of bodies.values()) if (!b.end) b.missed = true; renderDetailSoon(); break;
     case "config.reloaded":
       showBanner(event.ok ? "" : `Config reload rejected (the previous config is still running): ${event.error}`);
