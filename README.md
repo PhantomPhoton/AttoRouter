@@ -14,6 +14,45 @@ AttoRouter sits in front of one or more LLM servers (Ollama, llama.cpp, vLLM, LM
 - **Operable.** Pause an upstream for maintenance (or gaming), let in-flight work drain, resume later. Config hot-reloads without dropping requests.
 - **Tiny footprint.** One process, no Redis, no Postgres, no external services, no Node toolchain.
 
+## Screenshots
+
+The admin UI adapts to light and dark system preferences.
+
+<table>
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/monitor-dark.png">
+        <img src="assets/screenshots/monitor-light.png" alt="Live request monitor" width="480">
+      </picture>
+      <br><strong>Live monitor</strong>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/usage-dark.png">
+        <img src="assets/screenshots/usage-light.png" alt="Usage statistics" width="480">
+      </picture>
+      <br><strong>Usage statistics</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dryrun-dark.png">
+        <img src="assets/screenshots/dryrun-light.png" alt="Routing dry run" width="480">
+      </picture>
+      <br><strong>Routing dry run</strong>
+    </td>
+    <td align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/keys-dark.png">
+        <img src="assets/screenshots/keys-light.png" alt="Key management" width="480">
+      </picture>
+      <br><strong>Key management</strong>
+    </td>
+  </tr>
+</table>
+
 ## Quick start
 
 ### Docker
@@ -54,45 +93,6 @@ curl http://localhost:4000/v1/chat/completions \
 ```
 
 The admin UI is on `http://127.0.0.1:4001`. See [Getting started](docs/getting-started.md) for container, configuration, and full startup details.
-
-## Screenshots
-
-The admin UI adapts to light and dark system preferences.
-
-<table>
-  <tr>
-    <td align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/monitor-dark.png">
-        <img src="assets/screenshots/monitor-light.png" alt="Live request monitor" width="480">
-      </picture>
-      <br><strong>Live monitor</strong>
-    </td>
-    <td align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/usage-dark.png">
-        <img src="assets/screenshots/usage-light.png" alt="Usage statistics" width="480">
-      </picture>
-      <br><strong>Usage statistics</strong>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/dryrun-dark.png">
-        <img src="assets/screenshots/dryrun-light.png" alt="Routing dry run" width="480">
-      </picture>
-      <br><strong>Routing dry run</strong>
-    </td>
-    <td align="center">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/keys-dark.png">
-        <img src="assets/screenshots/keys-light.png" alt="Key management" width="480">
-      </picture>
-      <br><strong>Key management</strong>
-    </td>
-  </tr>
-</table>
 
 ## Documentation
 
