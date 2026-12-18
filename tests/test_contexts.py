@@ -87,9 +87,7 @@ def test_loaded_models_are_read_from_a_models_listing_that_marks_them():
             }
         ]
     }
-    assert parse_loaded_models(with_input) == {
-        "studio": ModelWindow(total=32768, max_input=30000)
-    }
+    assert parse_loaded_models(with_input) == {"studio": ModelWindow(total=32768, max_input=30000)}
     assert parse_loaded_models({"data": [{"id": "a"}, {"id": "b"}]}) is None  # nothing marked
     assert parse_loaded_models({"data": [{"id": "a", "loaded": False}]}) == {}
     assert parse_loaded_models([]) is None
