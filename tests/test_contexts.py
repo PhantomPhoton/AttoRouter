@@ -88,7 +88,7 @@ def test_loaded_models_are_read_from_a_models_listing_that_marks_them():
         ]
     }
     assert parse_loaded_models(with_input) == {
-        "studio": ModelWindow(total=32768, max_total=131072, max_input=30000)
+        "studio": ModelWindow(total=32768, max_input=30000)
     }
     assert parse_loaded_models({"data": [{"id": "a"}, {"id": "b"}]}) is None  # nothing marked
     assert parse_loaded_models({"data": [{"id": "a", "loaded": False}]}) == {}
@@ -227,6 +227,30 @@ async def test_every_loaded_model_is_listed_with_its_window(env):
     ]
     assert env.runtime.upstream_view("a")["context"] == 8192
     assert env.runtime.upstream_view("b")["loaded_models"] is None  # not polled
+
+
+async def test_loaded_model_display_uses_runtime_window_not_absolute_max(env):
+    env.fake.n_ctx = 65_200
+    env.fake.models_listing = {
+        "data": [
+            {
+                "id": "studio",
+                "loaded": True,
+                "context_length": 65_200,
+                "max_context_length": 211_200,
+            }
+        ]
+    }
+    await env.runtime.context_poller.poll_once("a")
+    assert env.runtime.upstream_view("a")["loaded_models"] == [
+        {
+            "model": "studio",
+            "context": 65_200,
+            "total": 65_200,
+            "max_input": 64_176,
+            "max_input_calculated": True,
+        }
+    ]
 
 
 async def test_a_single_model_server_shows_the_model_props_names_with_its_window(env):
