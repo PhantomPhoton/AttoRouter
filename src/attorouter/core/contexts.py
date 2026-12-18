@@ -30,10 +30,9 @@ POLL_TIMEOUT = 5.0
 
 
 class ModelWindow(NamedTuple):
-    """What a loaded model can take: the full window, and max input if the server said."""
+    """What a loaded model can take: the runtime window and max input if the server said."""
 
     total: int | None  # full context (n_ctx / context_length)
-    max_total: int | None = None  # absolute max (max_context_length), when reported
     max_input: int | None = None  # max input tokens when reported (max_input_tokens)
 
 
@@ -155,11 +154,11 @@ def parse_loaded_models(data: Any) -> dict[str, ModelWindow] | None:
         if isinstance(quant, str) and quant and not name.endswith(f":{quant}"):
             name = f"{name}:{quant}"
         total = _positive_int(item.get("context_length"))
-        max_total = _positive_int(item.get("max_context_length"))
+        absolute_max = _positive_int(item.get("max_context_length"))
         max_input = _positive_int(item.get("max_input_tokens"))
-        if total is None and max_total is not None:
-            total = max_total  # some listings only give the absolute max
-        out[name] = ModelWindow(total=total, max_total=max_total, max_input=max_input)
+        if total is None and absolute_max is not None:
+            total = absolute_max  # some listings only give the absolute max
+        out[name] = ModelWindow(total=total, max_input=max_input)
     return out if marked else None
 
 

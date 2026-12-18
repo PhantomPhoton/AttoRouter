@@ -116,13 +116,12 @@ class Scheduler:
         return declared if declared is not None else self.contexts.get(upstream)
 
     def window_of(self, target: Target) -> ModelWindow | None:
-        """Total / max-total / reported max-input for this member, or None when nothing is known."""
+        """Runtime total / reported max-input for this member, or None when nothing is known."""
         name, declared = target.upstream.name, target.member.context
         per_model = self._per_model_window(target)
         if declared is not None:
             return ModelWindow(
                 total=declared,
-                max_total=per_model.max_total if per_model else None,
                 max_input=per_model.max_input if per_model else None,
             )
         if per_model is not None and (
@@ -134,9 +133,7 @@ class Scheduler:
             return None
         if per_model is None:
             return ModelWindow(total=total)
-        return ModelWindow(
-            total=total, max_total=per_model.max_total, max_input=per_model.max_input
-        )
+        return ModelWindow(total=total, max_input=per_model.max_input)
 
     def input_of(self, target: Target, reserved: int) -> int | None:
         """Largest prompt that still leaves ``reserved`` tokens for the reply on this member."""

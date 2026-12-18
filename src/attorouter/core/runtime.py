@@ -242,7 +242,7 @@ class Runtime:
         reserved = self._reserved_display(name)
         out: list[dict[str, Any]] = []
         for model, window in found.items():
-            total = window.max_total if window.max_total is not None else window.total
+            total = window.total
             calculated = window.max_input is None and window.total is not None
             room = input_room(window.total, window.max_input, reserved)
             out.append(
