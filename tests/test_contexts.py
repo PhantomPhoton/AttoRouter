@@ -1,5 +1,7 @@
 """Context windows read from llama.cpp's /props (``context: auto``)."""
 
+import logging
+
 import httpx
 import pytest
 
@@ -150,6 +152,25 @@ async def test_a_restart_with_a_different_window_is_picked_up(env):
     env.fake.n_ctx = 2000  # and back down again
     await env.runtime.context_poller.poll_once("a")
     assert await served_by(env, LONG) == "b"
+
+
+async def test_context_window_changes_are_logged_only_for_real_changes(env, caplog):
+    env.fake.n_ctx = 2000
+    with caplog.at_level(logging.INFO, logger="attorouter.contexts"):
+        await env.runtime.context_poller.poll_once("a")
+        caplog.clear()
+        await env.runtime.context_poller.poll_once("a")
+
+    assert not [r for r in caplog.records if "context window" in r.message]
+
+    env.fake.n_ctx = 3000
+    with caplog.at_level(logging.INFO, logger="attorouter.contexts"):
+        await env.runtime.context_poller.poll_once("a")
+
+    records = [r for r in caplog.records if "context window changed" in r.message]
+    assert len(records) == 1
+    assert records[0].levelno == logging.INFO
+    assert "from 2000 to 3000 tokens" in records[0].message
 
 
 async def test_a_failed_poll_keeps_the_last_known_window(env):
