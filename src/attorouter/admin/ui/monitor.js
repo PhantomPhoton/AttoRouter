@@ -336,11 +336,21 @@ function renderDetail() {
   else if (!b) notes.push("Body capture is on for this key, but this request started before the page connected, so its text wasn't sent.");
   else if (b.missed) notes.push("Missed some text: this browser could not keep up.");
   v.notes.replaceChildren(...notes.map((text) => el("p", { class: "note" }, text)));
-  if (!pane.open) pane.showModal();
+  if (!pane.open) {
+    if (typeof pane.showModal === "function") pane.showModal();
+    else pane.setAttribute("open", "");
+  }
 }
 
 // Closing it (the button, Esc, or a click on the backdrop) deselects the request.
-$("detail").addEventListener("close", () => { selected = null; view = null; renderRequests(); });
+$("detail").addEventListener("close", () => {
+  // A close event may arrive after a new row was opened. In that case it belongs to
+  // the old dialog state and must not clear the new selection.
+  if ($("detail").open) return;
+  selected = null;
+  view = null;
+  renderRequests();
+});
 $("detail").addEventListener("click", (e) => {
   const box = $("detail").getBoundingClientRect(); // the backdrop is part of the dialog's own click target
   const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
