@@ -403,6 +403,7 @@ class RelayResponse(StreamingResponse):
     ) -> None:
         self._upstream_response = response
         self._lease = lease
+        self.on_release: Callable[[], None] | None = None
         self._tracking = tracking
         self._request_id = request_id
         self._attempt = attempt
@@ -660,6 +661,8 @@ class RelayResponse(StreamingResponse):
             with anyio.CancelScope(shield=True):
                 await self._upstream_response.aclose()
                 self._lease.release()
+                if self.on_release is not None:
+                    self.on_release()
                 self._report_health()
                 try:
                     await self._finalize()

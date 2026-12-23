@@ -5,6 +5,7 @@ routers:
       - upstreams: [gpu-box]
       - upstreams: [cloud]
     queue: { max_wait: 0s, max_depth: 200 }   # 0s = wait until the client leaves
+    max_request_size: 64MB           # held bodies are capped at max_depth x this
     session_affinity: { enabled: false }
 
   fast_then_spare_when_busy:           # gpu-box; spare-3090 if gpu-box is still busy after 5s

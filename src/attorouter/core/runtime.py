@@ -16,6 +16,7 @@ from watchfiles import awatch
 from .. import __version__
 from ..config import ConfigError, LoadedConfig, file_name, load_config, runtime_problems
 from ..config.schema import CONFIG_FILES, AccessKey, ModelGroup, Upstream
+from .budget import BufferBudget
 from .capabilities import (
     CapabilityPoller,
     CapabilityStore,
@@ -104,6 +105,7 @@ class Runtime:
         self.scheduler.loaded = self.loaded_models
         self.loaded_poller = LoadedPoller(self.loaded_models, self._publish_upstream)
         self.loaded_poller.reconfigure(self.upstreams, self.clients)
+        self.buffer_budget = BufferBudget()
         self.context_windows = ContextWindows()
         self.scheduler.contexts = self.context_windows
         self.context_poller = ContextPoller(self.context_windows, self._context_changed)

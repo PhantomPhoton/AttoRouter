@@ -12,10 +12,17 @@ routers:
         busy_wait: 0s                # how long to wait for a slot before spilling (needs `busy`)
     queue: { max_wait: 0s, max_depth: 200 }   # 0s = wait until the client leaves
     retry: { attempts: 2 }           # extra attempts on other members after pre-first-byte failure
+    max_request_size: 64MB           # largest request body; default 64MB
     session_affinity: { ... }        # see Session affinity
     context_check: { ... }           # see Context windows
     prompt_cache: { ... }            # see Prompt caching
 ```
+
+### Request size and held bodies
+
+`max_request_size` is the largest request body the router accepts (default `64MB`; `KB`, `MB` and `GB` are binary). A larger body is refused with `413 request_too_large`. Transcription uploads are read into memory up to this size, so a failed upload can be retried on another upstream.
+
+The router holds at most `queue.max_depth × max_request_size` bytes of request bodies at once, counting queued and in-flight requests. A request that would go past that is refused with `429 request_buffer_full` and a `Retry-After`. Lowering either `queue.max_depth` or `max_request_size` lowers that bound. With the defaults it is 200 × 64MB.
 
 ### Definitions
 

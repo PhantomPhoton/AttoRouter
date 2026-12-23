@@ -283,6 +283,13 @@ ROUTER: list[Field] = [
         ],
     ),
     _f(
+        "max_request_size",
+        "Largest request",
+        "text",
+        default="64MB",
+        help="Largest request body. The router holds at most queue depth x this in memory.",
+    ),
+    _f(
         "retry",
         "Retry",
         "object",

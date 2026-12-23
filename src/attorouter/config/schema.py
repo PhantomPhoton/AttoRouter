@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .types import Duration, Identifier, ModelName, Percent
+from .types import DEFAULT_MAX_REQUEST_SIZE, ByteSize, Duration, Identifier, ModelName, Percent
 
 Kind = Literal["chat", "embedding", "rerank", "transcription", "speech", "image"]
 Capability = Literal["tools", "vision", "thinking", "audio"]
@@ -387,6 +387,13 @@ class Router(_Strict):
     session_affinity: SessionAffinity = Field(default_factory=SessionAffinity)
     prompt_cache: PromptCache = Field(default_factory=PromptCache)
     context_check: ContextCheck = Field(default_factory=ContextCheck)
+    #: largest request body this router accepts; transcription uploads are held whole up to it
+    max_request_size: ByteSize = DEFAULT_MAX_REQUEST_SIZE
+
+    @property
+    def buffer_budget(self) -> int:
+        """Bytes of request bodies this router may hold at once: queue depth x max request size."""
+        return self.queue.max_depth * self.max_request_size
 
 
 # ----------------------------------------------------------------------- keys

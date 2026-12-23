@@ -17,7 +17,9 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 
 from ..config.schema import ModelGroup
+from ..config.types import DEFAULT_MAX_REQUEST_SIZE, format_size
 from ..core import Runtime
+from ..core.budget import BufferHold
 from ..core.capabilities import required as required_capabilities
 from ..core.context import Assessment, assess, count_prompt, extract_prompt, output_budget
 from ..core.errors import ProxyError
@@ -41,7 +43,6 @@ from .upload import Upload, read_upload
 
 log = logging.getLogger("attorouter.request")
 
-MAX_REQUEST_BYTES = 64 * 1024 * 1024
 DISCONNECT_POLL = 0.25
 PRIORITY_HEADER = "x-attorouter-priority"
 #: What /api/version reports: the Ollama release whose API this speaks.
@@ -121,13 +122,37 @@ def build_router(runtime: Runtime) -> APIRouter:
         request.state.request_id = request_id
         return request_id, authenticate(request, runtime)
 
+    def largest_request() -> int:
+        """The router is not known until the body is read: allow the largest any router takes."""
+        sizes = [r.max_request_size for r in runtime.config.routers.values()]
+        return max(sizes, default=DEFAULT_MAX_REQUEST_SIZE)
+
+    def check_size(group: ModelGroup, size: int) -> None:
+        router = runtime.config.routers[group.router]
+        if size > router.max_request_size:
+            raise ProxyError(
+                413,
+                f"Request body is {size} bytes; router {group.router!r} accepts at most "
+                f"{format_size(router.max_request_size)}.",
+                code="request_too_large",
+            )
+
+    def hold_body(group: ModelGroup, size: int) -> BufferHold:
+        router = runtime.config.routers[group.router]
+        return runtime.buffer_budget.take(group.router, size, router.buffer_budget)
+
     async def read_json(request: Request) -> dict[str, Any]:
+        limit = largest_request()
         declared = request.headers.get("content-length")
-        if declared is not None and declared.isdigit() and int(declared) > MAX_REQUEST_BYTES:
+        if declared is not None and declared.isdigit() and int(declared) > limit:
             raise ProxyError(413, "Request body is too large.", code="request_too_large")
-        raw = await request.body()
-        if len(raw) > MAX_REQUEST_BYTES:
-            raise ProxyError(413, "Request body is too large.", code="request_too_large")
+        chunks = bytearray()
+        async for chunk in request.stream():
+            chunks += chunk
+            if len(chunks) > limit:
+                raise ProxyError(413, "Request body is too large.", code="request_too_large")
+        raw = bytes(chunks)
+        request.state.body_size = len(raw)
         try:
             body = json.loads(raw)
         except ValueError as exc:
@@ -255,6 +280,7 @@ def build_router(runtime: Runtime) -> APIRouter:
                 request.stream(),
                 request.headers.get("content-type", ""),
                 int(declared) if declared is not None and declared.isdigit() else None,
+                max_head=largest_request(),
             )
             body: dict[str, Any] = {"model": upload.model}
         else:
@@ -271,6 +297,8 @@ def build_router(runtime: Runtime) -> APIRouter:
                 code="model_kind_mismatch",
             )
         priority = effective_priority(request, principal)
+        router = runtime.config.routers[group.router]
+        hold: BufferHold | None = None
 
         monitor, stats = runtime.monitor, runtime.stats
         endpoint, api = describe_endpoint(suffix)
@@ -317,6 +345,20 @@ def build_router(runtime: Runtime) -> APIRouter:
                 )
 
         try:
+            if upload is not None:
+                declared_size = upload.declared_length
+                check_size(group, declared_size if declared_size is not None else upload.size)
+                # reserve before reading the rest, so concurrent uploads cannot overrun the budget
+                reserved = declared_size if declared_size is not None else router.max_request_size
+                hold = hold_body(group, reserved)
+                size = await upload.retain(router.max_request_size)
+                if size != reserved:
+                    hold.release()
+                    hold = hold_body(group, size)
+            else:
+                size = getattr(request.state, "body_size", 0)
+                check_size(group, size)
+                hold = hold_body(group, size)
             if principal.key is not None:
                 try:
                     runtime.limiter.check(principal.key)
@@ -326,7 +368,7 @@ def build_router(runtime: Runtime) -> APIRouter:
                         {"key": principal.name, "limit": exc.limit},
                     )
                     raise
-            return await dispatch(
+            response = await dispatch(
                 request,
                 suffix,
                 body,
@@ -339,21 +381,36 @@ def build_router(runtime: Runtime) -> APIRouter:
                 request_id,
                 upload,
             )
+            if isinstance(response, RelayResponse):
+                response.on_release = hold.release
+            else:
+                hold.release()
+            return response
         except ClientDisconnect:  # the client hung up in the middle of an upload
+            if hold is not None:
+                hold.release()
             record_rejection(cancelled=True)
             monitor.finish(trace, "cancelled", "cancelled (the client went away)")
             return Response(status_code=499)
         except ProxyError as exc:
+            if hold is not None:
+                hold.release()
             record_rejection(cancelled=False)
             monitor.finish(trace, "failed", f"failed: {exc.message}", error=exc.code)
             if tap is not None:
                 tap.end(None, exc.message)
             raise
         except asyncio.CancelledError:
+            if hold is not None:
+                hold.release()
             record_rejection(cancelled=True)
             monitor.finish(trace, "cancelled", "cancelled (the client went away)")
             if tap is not None:
                 tap.end(None, "cancelled")
+            raise
+        except BaseException:
+            if hold is not None:
+                hold.release()
             raise
 
     async def dispatch(
@@ -609,6 +666,7 @@ def build_router(runtime: Runtime) -> APIRouter:
         if not isinstance(model, str) or not model:
             raise ProxyError(400, "Missing required field 'model'.", code="missing_model")
         group = _group_for(runtime, principal, model)
+        check_size(group, getattr(request.state, "body_size", 0))
         candidates = runtime.candidates(group)
         tokenizer = (candidates[0].member.tokenizer if candidates else None) or "estimate"
         tokens = await count_prompt(
@@ -765,6 +823,7 @@ def build_router(runtime: Runtime) -> APIRouter:
         if not isinstance(model, str) or not model:
             raise ProxyError(400, "Missing required field 'model'.", code="missing_model")
         group = _group_for(runtime, principal, ollama_name(runtime, "/api/show", model))
+        check_size(group, getattr(request.state, "body_size", 0))
         kinds = group.kind or ["chat"]
         capabilities = [
             c for k, c in (("chat", "completion"), ("embedding", "embedding")) if k in kinds
