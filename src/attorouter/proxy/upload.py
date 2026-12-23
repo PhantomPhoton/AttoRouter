@@ -1,10 +1,9 @@
-"""Multipart audio uploads: find the ``model`` field, then pass the file through unbuffered.
+"""Multipart audio uploads: find the ``model`` field, then hold the rest of the body.
 
-The router needs the model name before it can pick an upstream, and picking may involve
-waiting in the queue, so the request body is read only as far as the ``model`` field. The
-bytes read so far are kept (a few hundred bytes when, as with every common client, the form
-fields come before the file); the rest of the body is streamed to the upstream as it
-arrives. Nothing is written to disk.
+The router needs the model name before it can pick an upstream, so the request body is first
+read only as far as the ``model`` field. Once the router is known, ``retain`` reads the rest
+into memory, up to that router's ``max_request_size``, so the upload can be sent again to
+another upstream if the first one fails. Nothing is written to disk.
 """
 
 from __future__ import annotations
@@ -89,6 +88,32 @@ class Upload:
     def replayable(self) -> bool:
         return self.complete or not self.started
 
+    @property
+    def declared_length(self) -> int | None:
+        return self._declared_length
+
+    @property
+    def size(self) -> int:
+        """Bytes held so far."""
+        return len(self._head)
+
+    async def retain(self, limit: int) -> int:
+        """Read the rest of the body into memory; refuse it once it passes ``limit`` bytes."""
+        too_large = ProxyError(413, "Request body is too large.", code="request_too_large")
+        if self._declared_length is not None and self._declared_length > limit:
+            raise too_large
+        if len(self._head) > limit:
+            raise too_large
+        while not self.complete:
+            chunk = await anext(self._stream, None)
+            if chunk is None:
+                self.complete = True
+                break
+            self._head += chunk
+            if len(self._head) > limit:
+                raise too_large
+        return len(self._head)
+
     async def chunks(self, model: str) -> AsyncIterator[bytes]:
         """The body with ``model`` rewritten to ``model``: the held head, then the rest."""
         self.started = True
@@ -100,7 +125,10 @@ class Upload:
 
 
 async def read_upload(
-    stream: AsyncIterator[bytes], content_type: str, declared_length: int | None = None
+    stream: AsyncIterator[bytes],
+    content_type: str,
+    declared_length: int | None = None,
+    max_head: int = MAX_HEAD_BYTES,
 ) -> Upload:
     boundary = boundary_of(content_type)
     head = bytearray()
@@ -112,7 +140,7 @@ async def read_upload(
             return Upload(iterator, boundary, head, span, complete, declared_length)
         if complete:
             raise ProxyError(400, "Missing required field 'model'.", code="missing_model")
-        if len(head) > MAX_HEAD_BYTES:
+        if len(head) > max_head:
             raise ProxyError(
                 413,
                 "The 'model' form field must come before the audio file in the upload.",
