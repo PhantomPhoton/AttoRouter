@@ -62,6 +62,21 @@ def _ollama_images(holder: dict[str, Any]) -> int:
     return IMAGE_ALLOWANCE * len(images) if isinstance(images, list) else 0
 
 
+#: Content parts whose text lives under one key: the part type -> that key.
+_TEXT_PARTS = {
+    "text": "text",
+    "input_text": "text",
+    "output_text": "text",
+    "reasoning_text": "text",
+    "summary_text": "text",
+    "refusal": "refusal",
+}
+_IMAGE_PARTS = ("image_url", "image", "input_image", "computer_screenshot")
+#: Where a chat message may carry the model's earlier reasoning. Clients often send the same
+#: reasoning under more than one of these, so only the first one present is counted.
+_REASONING_FIELDS = ("reasoning_content", "reasoning", "thinking", "reasoning_details")
+
+
 def _content_chunks(content: Any, chunks: list[str]) -> int:
     """Collect text from a message ``content``; return the fixed extra tokens (images)."""
     if isinstance(content, str):
@@ -74,17 +89,79 @@ def _content_chunks(content: Any, chunks: list[str]) -> int:
                 chunks.append(part)
             elif isinstance(part, dict):
                 kind = part.get("type")
-                if kind in ("text", "input_text", "output_text") and isinstance(
-                    part.get("text"), str
-                ):
-                    chunks.append(part["text"])
-                elif kind in ("image_url", "image", "input_image"):
+                key = _TEXT_PARTS.get(kind) if isinstance(kind, str) else None
+                if key is not None and isinstance(part.get(key), str):
+                    chunks.append(part[key])
+                elif kind == "thinking" and isinstance(part.get("thinking", part.get("text")), str):
+                    chunks.append(part.get("thinking", part.get("text")))
+                elif kind in _IMAGE_PARTS:
                     extra += IMAGE_ALLOWANCE
                 else:
                     chunks.append(json.dumps(part, ensure_ascii=False))
     elif content is not None:
         chunks.append(json.dumps(content, ensure_ascii=False))
     return extra
+
+
+def _reasoning_chunks(value: Any, chunks: list[str]) -> bool:
+    """Collect replayed reasoning from a string, a reasoning object or a list of details.
+
+    Opaque encrypted reasoning is skipped: its length says nothing about the tokens it holds.
+    Returns whether anything was collected."""
+    before = len(chunks)
+    if isinstance(value, str):
+        if value:
+            chunks.append(value)
+    elif isinstance(value, list):
+        for item in value:
+            _reasoning_chunks(item, chunks)
+    elif isinstance(value, dict):
+        kind = value.get("type")
+        if isinstance(kind, str) and "encrypted" in kind:
+            return False
+        for key in ("text", "thinking", "summary", "content"):
+            if value.get(key) is not None:
+                _reasoning_chunks(value[key], chunks)
+                break
+    return len(chunks) > before
+
+
+def _message_reasoning(message: dict[str, Any], chunks: list[str]) -> None:
+    """The earlier reasoning a chat message replays, counted once."""
+    content = message.get("content")
+    if isinstance(content, list) and any(
+        isinstance(part, dict) and part.get("type") in ("thinking", "reasoning_text")
+        for part in content
+    ):
+        return  # already counted with the content
+    for name in _REASONING_FIELDS:
+        if _reasoning_chunks(message.get(name), chunks):
+            return
+
+
+def _tool_output(output: Any, chunks: list[str]) -> int:
+    """A Responses tool result: text, a list of content parts, or a structured result."""
+    if isinstance(output, dict):
+        kind = output.get("type")
+        if kind in _IMAGE_PARTS:
+            return IMAGE_ALLOWANCE
+        found = False
+        for key in ("text", "stdout", "stderr", "output", "content"):
+            if isinstance(output.get(key), str):
+                chunks.append(output[key])
+                found = True
+        if not found:
+            chunks.append(json.dumps(output, ensure_ascii=False))
+        return 0
+    if isinstance(output, list):
+        extra = 0
+        for part in output:
+            if isinstance(part, dict) and "type" not in part:
+                extra += _tool_output(part, chunks)  # e.g. a shell result's stdout / stderr
+            else:
+                extra += _content_chunks([part], chunks)
+        return extra
+    return _content_chunks(output, chunks)
 
 
 def _is_tool_block(block: Any) -> bool:
@@ -121,6 +198,9 @@ def extract_prompt(suffix: str, body: dict[str, Any]) -> Prompt:
             extra += PER_MESSAGE_OVERHEAD
             extra += _content_chunks(message.get("content"), chunks)
             extra += _ollama_images(message)
+            _message_reasoning(message, chunks)
+            if isinstance(message.get("refusal"), str):
+                chunks.append(message["refusal"])
             for extra_field in ("tool_calls", "function_call", "name"):
                 if message.get(extra_field) is not None:
                     chunks.append(json.dumps(message[extra_field], ensure_ascii=False))
@@ -170,12 +250,29 @@ def extract_prompt(suffix: str, body: dict[str, Any]) -> Prompt:
             if not isinstance(item, dict):
                 continue
             extra += PER_MESSAGE_OVERHEAD
-            extra += _content_chunks(item.get("content"), chunks)
-            for name in ("arguments", "output"):  # function calls and their results
-                if isinstance(item.get(name), str):
-                    chunks.append(item[name])
+            content = item.get("content")
+            extra += _content_chunks(content, chunks)
+            kind = item.get("type")
+            if kind == "reasoning" and not _reasoning_chunks(content, []):
+                _reasoning_chunks(item.get("summary"), chunks)
+            elif kind != "reasoning":
+                _message_reasoning(item, chunks)
+            arguments = item.get("arguments")
+            if isinstance(arguments, str):
+                chunks.append(arguments)
+            elif arguments is not None:
+                chunks.append(json.dumps(arguments, ensure_ascii=False))
+            if item.get("output") is not None:  # function, custom, shell and computer results
+                extra += _tool_output(item["output"], chunks)
+            if kind == "custom_tool_call" and isinstance(item.get("input"), str):
+                chunks.append(item["input"])
+            if kind in ("function_call", "custom_tool_call") and isinstance(item.get("name"), str):
+                chunks.append(item["name"])
         if body.get("tools") is not None:
             chunks.append(json.dumps(body["tools"], ensure_ascii=False))
+        text = body.get("text")
+        if isinstance(text, dict) and text.get("format") is not None:
+            chunks.append(json.dumps(text["format"], ensure_ascii=False))
     elif suffix == "/images/generations":
         extra += _content_chunks(body.get("prompt"), chunks)
     elif suffix == "/rerank":
