@@ -45,6 +45,116 @@ def test_extract_chat_prompt_counts_text_images_tools_and_template_overhead():
     assert extra == CHAT_OVERHEAD + 3 * PER_MESSAGE_OVERHEAD + IMAGE_ALLOWANCE
 
 
+def _counted(suffix, body):
+    chunks, extra = extract_prompt(suffix, body)
+    return "".join(chunks), extra
+
+
+@pytest.mark.parametrize("suffix", ["/chat/completions", "/api/chat"])
+@pytest.mark.parametrize("field", ["reasoning_content", "reasoning", "thinking"])
+def test_extract_chat_counts_replayed_reasoning(suffix, field):
+    body = {"messages": [{"role": "assistant", "content": "ok", field: "long chain of thought"}]}
+    text, _ = _counted(suffix, body)
+    assert "long chain of thought" in text
+
+
+def test_extract_chat_counts_reasoning_once_across_aliases():
+    message = {
+        "role": "assistant",
+        "content": "ok",
+        "reasoning_content": "same thought",
+        "reasoning": "same thought",
+        "reasoning_details": [{"type": "reasoning.text", "text": "same thought"}],
+    }
+    chunks, _ = extract_prompt("/chat/completions", {"messages": [message]})
+    assert chunks.count("same thought") == 1
+
+    details = {
+        "role": "assistant",
+        "content": "ok",
+        "reasoning_details": [
+            {"type": "reasoning.text", "text": "detail thought"},
+            {"type": "reasoning.summary", "summary": "detail summary"},
+            {"type": "reasoning.encrypted", "data": "OPAQUE"},
+        ],
+    }
+    text, _ = _counted("/chat/completions", {"messages": [details]})
+    assert "detail thought" in text and "detail summary" in text
+    assert "OPAQUE" not in text
+
+
+def test_extract_chat_counts_thinking_parts_and_refusals():
+    body = {
+        "messages": [
+            {
+                "role": "assistant",
+                "content": [{"type": "thinking", "thinking": "part thought"}],
+                "reasoning_content": "part thought",
+                "refusal": "cannot do that",
+            }
+        ]
+    }
+    chunks, _ = extract_prompt("/chat/completions", body)
+    assert chunks.count("part thought") == 1
+    assert "cannot do that" in chunks
+
+
+def test_extract_responses_counts_reasoning_and_structured_tool_results():
+    body = {
+        "input": [
+            {
+                "type": "reasoning",
+                "summary": [{"type": "summary_text", "text": "summary only"}],
+                "encrypted_content": "OPAQUE",
+            },
+            {
+                "type": "reasoning",
+                "summary": [{"type": "summary_text", "text": "short summary"}],
+                "content": [{"type": "reasoning_text", "text": "full reasoning"}],
+            },
+            {"type": "function_call", "call_id": "c1", "name": "lookup", "arguments": "{}"},
+            {
+                "type": "function_call_output",
+                "call_id": "c1",
+                "output": [
+                    {"type": "input_text", "text": "tool result"},
+                    {"type": "input_image", "image_url": "data:image/png;base64,AAAA"},
+                ],
+            },
+            {"type": "custom_tool_call", "call_id": "c2", "name": "patch", "input": "raw patch"},
+            {
+                "type": "shell_call_output",
+                "call_id": "c3",
+                "output": [{"stdout": "shell out", "stderr": "shell err"}],
+            },
+            {
+                "type": "computer_call_output",
+                "call_id": "c4",
+                "output": {
+                    "type": "computer_screenshot",
+                    "image_url": "data:image/png;base64,BBBB",
+                },
+            },
+        ],
+        "text": {"format": {"type": "json_schema", "name": "answer"}},
+    }
+    text, extra = _counted("/responses", body)
+    for expected in (
+        "summary only",
+        "full reasoning",
+        "lookup",
+        "tool result",
+        "raw patch",
+        "shell out",
+        "shell err",
+        '"answer"',
+    ):
+        assert expected in text
+    assert "short summary" not in text  # the full reasoning is the one replayed
+    assert "OPAQUE" not in text and "base64" not in text
+    assert extra == CHAT_OVERHEAD + 7 * PER_MESSAGE_OVERHEAD + 2 * IMAGE_ALLOWANCE
+
+
 def test_extract_completion_and_embedding_inputs():
     assert extract_prompt("/completions", {"prompt": "hi"}) == (["hi"], 0)
     assert extract_prompt("/completions", {"prompt": ["a", "b"]}) == (["a", "b"], 0)
