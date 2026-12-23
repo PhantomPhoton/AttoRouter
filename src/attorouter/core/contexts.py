@@ -228,17 +228,19 @@ class ContextPoller:
         assert window is not None
         self._warned.discard(name)
         previous = self.windows.set(name, window)
-        if previous != window or loaded_changed:
+        window_changed = previous != window
+        if window_changed or loaded_changed:
+            self._on_change(name)
+        if window_changed:
             if previous is None:
                 log.info("upstream %s: context window is %d tokens", name, window)
             else:
-                log.warning(
+                log.info(
                     "upstream %s: context window changed from %d to %d tokens",
                     name,
                     previous,
                     window,
                 )
-            self._on_change(name)
 
     async def _poll_loaded(
         self,
