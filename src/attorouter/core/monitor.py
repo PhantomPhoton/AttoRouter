@@ -116,6 +116,7 @@ class Trace:
     endpoint: str = ""  # how the client called us: "chat", "messages", "ollama chat", ...
     api: str = ""  # whose API that is: openai, anthropic or ollama
     needs: list[str] = field(default_factory=list)  # capabilities the request needs (tools, ...)
+    placement: list[dict[str, Any]] = field(default_factory=list)
     stream: bool = False
     has_body: bool = False
     state: str = "received"  # received, queued, routed, streaming, completed, failed, cancelled
@@ -171,6 +172,7 @@ class Trace:
             "endpoint": self.endpoint,
             "api": self.api,
             "needs": self.needs,
+            "placement": self.placement,
             "stream": self.stream,
             "priority": self.priority,
             "queue_pos": self.queue_pos,

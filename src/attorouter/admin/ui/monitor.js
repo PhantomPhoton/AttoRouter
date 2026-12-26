@@ -273,6 +273,7 @@ function renderMessages(request, id) {
 // stay put. Redraws are also batched, so a fast stream costs a few per second rather than one per token.
 let view = null;
 let detailTimer = null;
+let placementTimer = null;
 
 function detailView(r) {
   if (view && view.id === r.id) return view;
@@ -280,6 +281,12 @@ function detailView(r) {
   const close = el("button", { class: "small", title: "Close (Esc)" }, "Close");
   close.addEventListener("click", () => $("detail").close());
   const box = el("div", { class: "detailpane" }, el("h3", {}, "Request ", r.id, close), kv);
+  const placement = el("section", { class: "placement-section" },
+    el("h3", {}, "Placement"),
+    el("table", { class: "placement" },
+      el("thead", {}, el("tr", {}, el("th", {}, "Placement requirement"), el("th", {}, "Eligible upstreams"))),
+      el("tbody")));
+  box.append(placement);
   const sections = {};
   for (const [name, title] of [["prompt", "Prompt"], ["response", "Response"], ["reasoning", "Reasoning"], ["tools", "Tool calls"]]) {
     const head = el("h3", {}, title), body = el("div");
@@ -288,7 +295,7 @@ function detailView(r) {
   }
   const notes = el("div");
   box.append(notes);
-  view = { id: r.id, box, kv, sections, notes };
+  view = { id: r.id, box, kv, placement, sections, notes };
   return view;
 }
 
@@ -309,6 +316,8 @@ function renderDetailSoon() {
 function renderDetail() {
   clearTimeout(detailTimer);
   detailTimer = null;
+  clearTimeout(placementTimer);
+  placementTimer = null;
   const pane = $("detail");
   const r = requests.get(selected);
   if (!r) { if (pane.open) pane.close(); return; }
@@ -325,6 +334,24 @@ function renderDetail() {
   add("tokens", r.prompt_tokens == null ? "" : `${r.prompt_tokens} in, ${r.completion_tokens} out${r.estimated ? " (estimated)" : ""}`);
   add("cached tokens", r.cached_tokens); add("error", r.error);
   v.kv.replaceChildren(...kv.children);
+  const placement = (r.placement || []).filter((item) =>
+    item.expires_at == null || item.expires_at > Date.now() / 1000);
+  const placementBody = el("tbody");
+  for (const item of placement) {
+    placementBody.append(el("tr", {},
+      el("td", {}, item.requirement),
+      el("td", {}, (item.providers || []).join(", ") || "none")));
+  }
+  if (!placement.length) placementBody.append(el("tr", {},
+    el("td", { colspan: "2", class: "muted" }, "No placement requirements.")));
+  v.placement.querySelector("tbody").replaceWith(placementBody);
+  const nextExpiry = placement.reduce(
+    (soonest, item) => item.expires_at == null ? soonest : Math.min(soonest, item.expires_at),
+    Infinity,
+  );
+  if (Number.isFinite(nextExpiry)) {
+    placementTimer = setTimeout(renderDetail, Math.max(0, nextExpiry * 1000 - Date.now()));
+  }
   const b = r.has_body ? bodies.get(r.id) : null;
   fillSection(v, "prompt", b ? 1 : null, () => renderMessages(b.request || {}, r.id));
   fillSection(v, "response", b ? `${b.text.length}:${b.end ? 1 : 0}` : null,
@@ -349,6 +376,8 @@ $("detail").addEventListener("close", () => {
   if ($("detail").open) return;
   selected = null;
   view = null;
+  clearTimeout(placementTimer);
+  placementTimer = null;
   renderRequests();
 });
 $("detail").addEventListener("click", (e) => {
