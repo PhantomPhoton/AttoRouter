@@ -181,7 +181,7 @@ function renderRequests() {
       el("td", { class: "num" }, r.completion_tokens == null ? "" : tokens + r.completion_tokens),
       rate, lasting,
       el("td", { class: "cap" }, bodies.has(r.id) ? el("span", { title: "prompt and response are available: click to view" }, "●") : ""));
-    tr.addEventListener("click", () => { selected = r.id; renderRequests(); renderDetail(); });
+    tr.addEventListener("click", () => { selected = r.id; renderDetail(); renderRequests(); });
     body.append(tr);
   }
   $("empty").style.display = rows.length ? "none" : "block";
