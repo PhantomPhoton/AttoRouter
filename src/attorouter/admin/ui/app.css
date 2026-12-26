@@ -65,6 +65,9 @@ button { cursor: pointer; }
 .detailpane > div + h3, .detailpane > dl + h3 { margin-top: 1rem; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .9rem; font-size: .82rem; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+.placement-section h3 { margin: 1rem 0 .4rem; }
+.placement { font-size: .82rem; }
+.placement td { white-space: normal; }
 .jtree { font-family: var(--mono); font-size: .8rem; line-height: 1.5; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .4rem .6rem; overflow-x: auto; }
 .jtree details > summary { cursor: pointer; list-style: none; }
 .jtree details > summary::-webkit-details-marker { display: none; }

@@ -443,6 +443,56 @@ def build_router(runtime: Runtime) -> APIRouter:
             group=group.name,
             owner=principal.name,
         )
+        placement: list[dict[str, Any]] = []
+        targets = scheduler.candidates(group)
+        if assessment.needs:
+            need = max(assessment.needs.values())
+            placement.append(
+                {
+                    "requirement": f"Input context (~{need:,} tokens)",
+                    "providers": [
+                        target.upstream.name
+                        for target in targets
+                        if assessment.fits(
+                            target.upstream.name, scheduler.input_of(target, assessment.output)
+                        )
+                    ],
+                }
+            )
+        for capability in sorted(assessment.required):
+            placement.append(
+                {
+                    "requirement": f"{capability} capability",
+                    "providers": [
+                        target.upstream.name
+                        for target in targets
+                        if capability not in assessment.lacking.get(
+                            target.upstream.name, frozenset()
+                        )
+                    ],
+                }
+            )
+        affinity = runtime.config.routers[group.router].session_affinity
+        if session is not None and affinity.enabled:
+            pin = next(
+                (
+                    (upstream, idle)
+                    for router_name, group_name, session_key, upstream, idle
+                    in scheduler.pins.entries()
+                    if (router_name, group_name, session_key)
+                    == (group.router, group.name, session)
+                ),
+                None,
+            )
+            if pin is not None and pin[1] < affinity.ttl:
+                placement.append(
+                    {
+                        "requirement": "Session affinity preference",
+                        "providers": [pin[0]],
+                        "expires_at": time.time() + affinity.ttl - pin[1],
+                    }
+                )
+        monitor.update(trace, placement=placement)
         exclude: frozenset[str] = (
             pinned_exclusions(group, principal, body) if suffix == "/responses" else frozenset()
         )
